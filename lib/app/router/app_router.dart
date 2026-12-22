@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
+import '../../features/habits/presentation/screens/habit_form_screen.dart';
 import '../../features/history/presentation/screens/history_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../../features/statistics/presentation/screens/statistics_screen.dart';
@@ -28,6 +29,20 @@ class AppRouter {
                 name: AppRoutes.dashboardName,
                 pageBuilder: (context, state) =>
                     const NoTransitionPage(child: DashboardScreen()),
+                routes: [
+                  GoRoute(
+                    path: 'habits/add',
+                    name: AppRoutes.addHabitName,
+                    builder: (context, state) => const HabitFormScreen(),
+                  ),
+                  GoRoute(
+                    path: 'habits/:id/edit',
+                    name: AppRoutes.editHabitName,
+                    builder: (context, state) => HabitFormScreen(
+                      habitId: int.tryParse(state.pathParameters['id'] ?? ''),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

@@ -1,21 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../app/router/app_routes.dart';
 
 import '../../../../core/utils/date_formatter.dart';
+import '../../../habits/domain/models/habit.dart';
+import '../../../habits/presentation/providers/habit_controller.dart';
+import '../../../habits/presentation/providers/habit_providers.dart';
+import '../../../habits/presentation/widgets/habit_card.dart';
 import '../widgets/empty_habits_state.dart';
 import '../widgets/progress_summary_card.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key, DateTime? now}) : _now = now;
 
   final DateTime? _now;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final now = _now ?? DateTime.now();
     final greeting = DateFormatter.greeting(now);
     final dateLabel = DateFormatter.longDate(now);
+    final habitsAsync = ref.watch(habitsProvider);
 
     return SafeArea(
       child: LayoutBuilder(
@@ -37,7 +45,10 @@ class DashboardScreen extends StatelessWidget {
                   children: [
                     _DashboardHeader(greeting: greeting, dateLabel: dateLabel),
                     const SizedBox(height: 24),
-                    const ProgressSummaryCard(completed: 0, total: 0),
+                    ProgressSummaryCard(
+                      completed: 0,
+                      total: habitsAsync.value?.length ?? 0,
+                    ),
                     const SizedBox(height: 28),
                     Row(
                       children: [
@@ -47,21 +58,9 @@ class DashboardScreen extends StatelessWidget {
                             style: theme.textTheme.titleLarge,
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '0',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: colorScheme.onSecondaryContainer,
-                            ),
-                          ),
+                        _HabitCountBadge(
+                          count: habitsAsync.value?.length ?? 0,
+                          show: habitsAsync.hasValue,
                         ),
                       ],
                     ),
@@ -71,8 +70,17 @@ class DashboardScreen extends StatelessWidget {
                       style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 16),
-                    EmptyHabitsState(
-                      onAddHabit: () => _showComingSoon(context),
+                    habitsAsync.when(
+                      data: (habits) => _buildHabits(context, ref, habits),
+                      loading: () => const Center(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: 32),
+                          child: CircularProgressIndicator(),
+                        ),
+                      ),
+                      error: (error, stackTrace) => _ErrorState(
+                        onRetry: () => ref.invalidate(habitsProvider),
+                      ),
                     ),
                   ],
                 ),
@@ -84,13 +92,132 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  void _showComingSoon(BuildContext context) {
+  Widget _buildHabits(BuildContext context, WidgetRef ref, List<Habit> habits) {
+    if (habits.isEmpty) {
+      return EmptyHabitsState(
+        onAddHabit: () => context.pushNamed(AppRoutes.addHabitName),
+      );
+    }
+
+    return Column(
+      children: [
+        for (final habit in habits)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: HabitCard(
+              habit: habit,
+              onEdit: () => context.pushNamed(
+                AppRoutes.editHabitName,
+                pathParameters: {'id': habit.id.toString()},
+              ),
+              onDelete: () => _confirmDelete(context, ref, habit),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    Habit habit,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete habit?'),
+        content: const Text('Are you sure you want to delete this habit?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    final success = await ref
+        .read(habitControllerProvider.notifier)
+        .deleteHabit(habit.id);
+
+    if (!context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'Habit creation will be available in the next milestone.',
+          success
+              ? 'Habit deleted.'
+              : (ref.read(habitControllerProvider).errorMessage ??
+                    'Unable to delete this habit.'),
+        ),
+      ),
+    );
+  }
+}
+
+class _HabitCountBadge extends StatelessWidget {
+  const _HabitCountBadge({required this.count, required this.show});
+
+  final int count;
+  final bool show;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!show) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '$count',
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: colorScheme.onSecondaryContainer,
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            Icon(Icons.error_outline, color: theme.colorScheme.error, size: 36),
+            const SizedBox(height: 12),
+            Text(
+              'Unable to load habits.',
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Please check your device storage and try again.',
+              style: theme.textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: onRetry, child: const Text('Try again')),
+          ],
         ),
       ),
     );
