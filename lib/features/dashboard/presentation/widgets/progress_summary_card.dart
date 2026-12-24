@@ -5,10 +5,16 @@ class ProgressSummaryCard extends StatelessWidget {
     super.key,
     required this.completed,
     required this.total,
+    this.title = "Today's Progress",
+    this.subtitle = 'A small start still counts.',
+    this.unitLabel = 'habits',
   });
 
   final int completed;
   final int total;
+  final String title;
+  final String subtitle;
+  final String unitLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -29,15 +35,9 @@ class ProgressSummaryCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        "Today's Progress",
-                        style: theme.textTheme.titleMedium,
-                      ),
+                      Text(title, style: theme.textTheme.titleMedium),
                       const SizedBox(height: 4),
-                      Text(
-                        'A small start still counts.',
-                        style: theme.textTheme.bodyMedium,
-                      ),
+                      Text(subtitle, style: theme.textTheme.bodyMedium),
                     ],
                   ),
                 ),
@@ -79,7 +79,7 @@ class ProgressSummaryCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '$completed of $total habits',
+                  '$completed of $total $unitLabel',
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),

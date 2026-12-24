@@ -8,11 +8,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:habitflow/app/app.dart';
 import 'package:habitflow/app/theme/app_theme.dart';
+import 'package:habitflow/core/utils/date_utils.dart';
 import 'package:habitflow/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:habitflow/features/habits/domain/models/habit.dart';
+import 'package:habitflow/features/habits/domain/models/habit_completion.dart';
 import 'package:habitflow/features/habits/domain/models/habit_frequency.dart';
 import 'package:habitflow/features/habits/domain/models/habit_input.dart';
+import 'package:habitflow/features/habits/domain/repositories/habit_completion_repository.dart';
 import 'package:habitflow/features/habits/domain/repositories/habit_repository.dart';
+import 'package:habitflow/features/habits/presentation/providers/habit_completion_providers.dart';
 import 'package:habitflow/features/habits/presentation/providers/habit_providers.dart';
 
 class FakeHabitRepository implements HabitRepository {
@@ -106,25 +110,160 @@ extension on Habit {
   }
 }
 
+class FakeHabitCompletionRepository implements HabitCompletionRepository {
+  final List<HabitCompletion> completions = [];
+  final List<StreamController<List<HabitCompletion>>> _controllers = [];
+  int _nextId = 1;
+
+  void _emit() {
+    final snapshot = List<HabitCompletion>.unmodifiable(completions);
+    for (final controller in _controllers) {
+      if (!controller.isClosed) controller.add(snapshot);
+    }
+  }
+
+  Stream<List<HabitCompletion>> _watch(bool Function(HabitCompletion) filter) {
+    final controller = StreamController<List<HabitCompletion>>();
+    _controllers.add(controller);
+    controller.onCancel = () {
+      _controllers.remove(controller);
+      controller.close();
+    };
+    controller.add(
+      List<HabitCompletion>.unmodifiable(completions.where(filter)),
+    );
+    return controller.stream;
+  }
+
+  @override
+  Stream<List<HabitCompletion>> watchCompletions() => _watch((_) => true);
+
+  @override
+  Stream<List<HabitCompletion>> watchCompletionsForHabit(int habitId) =>
+      _watch((completion) => completion.habitId == habitId);
+
+  @override
+  Stream<List<HabitCompletion>> watchCompletionsForDate(DateTime date) =>
+      _watch(
+        (completion) =>
+            AppDateUtils.isSameCalendarDay(completion.completedOn, date),
+      );
+
+  @override
+  Future<void> completeHabit(int habitId, DateTime date) async {
+    final day = AppDateUtils.normalizeDate(date);
+    final exists = completions.any(
+      (completion) =>
+          completion.habitId == habitId &&
+          AppDateUtils.isSameCalendarDay(completion.completedOn, day),
+    );
+    if (exists) return;
+    completions.add(
+      HabitCompletion(
+        id: _nextId++,
+        habitId: habitId,
+        completedOn: day,
+        createdAt: day,
+      ),
+    );
+    _emit();
+  }
+
+  @override
+  Future<void> undoCompletion(int habitId, DateTime date) async {
+    final day = AppDateUtils.normalizeDate(date);
+    completions.removeWhere(
+      (completion) =>
+          completion.habitId == habitId &&
+          AppDateUtils.isSameCalendarDay(completion.completedOn, day),
+    );
+    _emit();
+  }
+
+  @override
+  Future<bool> isCompleted(int habitId, DateTime date) async {
+    final day = AppDateUtils.normalizeDate(date);
+    return completions.any(
+      (completion) =>
+          completion.habitId == habitId &&
+          AppDateUtils.isSameCalendarDay(completion.completedOn, day),
+    );
+  }
+
+  @override
+  Future<bool> isCompletedInWeek(int habitId, DateTime date) async {
+    final key = AppDateUtils.getIsoWeekKey(date);
+    return completions.any(
+      (completion) =>
+          completion.habitId == habitId &&
+          AppDateUtils.getIsoWeekKey(completion.completedOn) == key,
+    );
+  }
+
+  @override
+  Future<void> undoCompletionInWeek(int habitId, DateTime date) async {
+    final key = AppDateUtils.getIsoWeekKey(date);
+    completions.removeWhere(
+      (completion) =>
+          completion.habitId == habitId &&
+          AppDateUtils.getIsoWeekKey(completion.completedOn) == key,
+    );
+    _emit();
+  }
+}
+
+Habit _habit({
+  required int id,
+  required String title,
+  HabitFrequency frequency = HabitFrequency.daily,
+}) {
+  return Habit(
+    id: id,
+    title: title,
+    description: null,
+    frequency: frequency,
+    color: 0xFF2E7D66,
+    iconKey: 'fitness',
+    createdAt: DateTime(2026),
+    updatedAt: DateTime(2026),
+  );
+}
+
 ProviderScope _pumpAppWithRepository(
   WidgetTester tester,
-  HabitRepository repository,
-) {
+  HabitRepository repository, {
+  HabitCompletionRepository? completionRepository,
+  DateTime? now,
+}) {
   return ProviderScope(
-    overrides: [habitRepositoryProvider.overrideWithValue(repository)],
+    overrides: [
+      habitRepositoryProvider.overrideWithValue(repository),
+      habitCompletionRepositoryProvider.overrideWithValue(
+        completionRepository ?? FakeHabitCompletionRepository(),
+      ),
+      if (now != null) referenceDateProvider.overrideWithValue(now),
+    ],
     child: HabitFlowApp(),
   );
 }
 
 void main() {
   late FakeHabitRepository repository;
+  late FakeHabitCompletionRepository completionRepository;
 
   setUp(() {
     repository = FakeHabitRepository();
+    completionRepository = FakeHabitCompletionRepository();
   });
 
   testWidgets('App launches and shows dashboard', (WidgetTester tester) async {
-    await tester.pumpWidget(_pumpAppWithRepository(tester, repository));
+    await tester.pumpWidget(
+      _pumpAppWithRepository(
+        tester,
+        repository,
+        completionRepository: completionRepository,
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('HabitFlow'), findsOneWidget);
@@ -137,7 +276,15 @@ void main() {
   ) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [habitRepositoryProvider.overrideWithValue(repository)],
+        overrides: [
+          habitRepositoryProvider.overrideWithValue(repository),
+          habitCompletionRepositoryProvider.overrideWithValue(
+            completionRepository,
+          ),
+          referenceDateProvider.overrideWithValue(
+            DateTime(2026, 12, 18, 9, 30),
+          ),
+        ],
         child: MaterialApp(
           theme: AppTheme.light,
           home: DashboardScreen(now: DateTime(2026, 12, 18, 9, 30)),
@@ -157,12 +304,20 @@ void main() {
     );
     expect(find.text('Add Habit'), findsOneWidget);
     expect(find.text('0 of 0 habits'), findsOneWidget);
+    expect(find.text('0%'), findsNWidgets(2));
+    expect(find.text('0 of 0 weekly habits'), findsOneWidget);
   });
 
   testWidgets('Add Habit form opens and validates empty title', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(_pumpAppWithRepository(tester, repository));
+    await tester.pumpWidget(
+      _pumpAppWithRepository(
+        tester,
+        repository,
+        completionRepository: completionRepository,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Add Habit'));
@@ -183,7 +338,13 @@ void main() {
   testWidgets('Valid form submits and dashboard displays saved habit', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(_pumpAppWithRepository(tester, repository));
+    await tester.pumpWidget(
+      _pumpAppWithRepository(
+        tester,
+        repository,
+        completionRepository: completionRepository,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Add Habit'));
@@ -201,6 +362,8 @@ void main() {
     expect(find.text('Stay hydrated'), findsOneWidget);
     expect(find.text('Daily'), findsWidgets);
     expect(find.textContaining('of 1 habits'), findsOneWidget);
+    expect(find.textContaining('of 0 weekly habits'), findsOneWidget);
+    expect(find.text('Pending today'), findsOneWidget);
   });
 
   testWidgets('Cancel deletion preserves the habit', (
@@ -219,7 +382,13 @@ void main() {
       ),
     ]);
 
-    await tester.pumpWidget(_pumpAppWithRepository(tester, repository));
+    await tester.pumpWidget(
+      _pumpAppWithRepository(
+        tester,
+        repository,
+        completionRepository: completionRepository,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byIcon(Icons.more_vert));
@@ -256,7 +425,13 @@ void main() {
       ),
     ]);
 
-    await tester.pumpWidget(_pumpAppWithRepository(tester, repository));
+    await tester.pumpWidget(
+      _pumpAppWithRepository(
+        tester,
+        repository,
+        completionRepository: completionRepository,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byIcon(Icons.more_vert));
@@ -274,7 +449,13 @@ void main() {
   testWidgets('Bottom navigation switches to placeholder screens', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(_pumpAppWithRepository(tester, repository));
+    await tester.pumpWidget(
+      _pumpAppWithRepository(
+        tester,
+        repository,
+        completionRepository: completionRepository,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('History'));
@@ -303,6 +484,139 @@ void main() {
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     expect(find.text("Today's Habits"), findsOneWidget);
+  });
+
+  testWidgets(
+    'Daily habit completes and undoes with live progress and streak',
+    (WidgetTester tester) async {
+      final reference = DateTime(2026, 12, 24, 9, 30);
+      repository = FakeHabitRepository([
+        _habit(id: 1, title: 'Drink water'),
+        _habit(id: 2, title: 'Read'),
+        _habit(id: 3, title: 'Weekly review', frequency: HabitFrequency.weekly),
+      ]);
+      completionRepository.completions.add(
+        HabitCompletion(
+          id: 1,
+          habitId: 1,
+          completedOn: DateTime(2026, 12, 23),
+          createdAt: DateTime(2026, 12, 23),
+        ),
+      );
+
+      await tester.pumpWidget(
+        _pumpAppWithRepository(
+          tester,
+          repository,
+          completionRepository: completionRepository,
+          now: reference,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pending today'), findsNWidgets(2));
+      expect(find.text('1 day streak'), findsOneWidget);
+      expect(find.text('0 of 2 habits'), findsOneWidget);
+      expect(find.text('0 of 1 weekly habits'), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byIcon(Icons.radio_button_unchecked).first,
+      );
+      await tester.tap(find.byIcon(Icons.radio_button_unchecked).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Completed today'), findsOneWidget);
+      expect(find.text('Pending today'), findsOneWidget);
+      expect(find.text('2 day streak'), findsOneWidget);
+      expect(find.text('1 of 2 habits'), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
+      expect(find.text('0 of 1 weekly habits'), findsOneWidget);
+      expect(find.text('Save Habit'), findsNothing);
+
+      await tester.ensureVisible(find.byIcon(Icons.check_circle).first);
+      await tester.tap(find.byIcon(Icons.check_circle).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Completed today'), findsNothing);
+      expect(find.text('1 day streak'), findsOneWidget);
+      expect(find.text('0 of 2 habits'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Weekly habit stays completed for the ISO week and can be undone',
+    (WidgetTester tester) async {
+      final reference = DateTime(2026, 12, 24, 9, 30);
+      repository = FakeHabitRepository([
+        _habit(id: 1, title: 'Drink water'),
+        _habit(id: 2, title: 'Weekly review', frequency: HabitFrequency.weekly),
+      ]);
+      completionRepository.completions.add(
+        HabitCompletion(
+          id: 1,
+          habitId: 2,
+          completedOn: DateTime(2026, 12, 21),
+          createdAt: DateTime(2026, 12, 21),
+        ),
+      );
+
+      await tester.pumpWidget(
+        _pumpAppWithRepository(
+          tester,
+          repository,
+          completionRepository: completionRepository,
+          now: reference,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Completed this week'), findsOneWidget);
+      expect(find.text('Pending today'), findsOneWidget);
+      expect(find.text('1 week streak'), findsOneWidget);
+      expect(find.text('0 of 1 habits'), findsOneWidget);
+      expect(find.text('1 of 1 weekly habits'), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+
+      await tester.ensureVisible(find.byIcon(Icons.check_circle));
+      await tester.tap(find.byIcon(Icons.check_circle));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pending this week'), findsOneWidget);
+      expect(find.text('0 of 1 weekly habits'), findsOneWidget);
+      expect(completionRepository.completions, isEmpty);
+    },
+  );
+
+  testWidgets('Edit action still works alongside completion controls', (
+    WidgetTester tester,
+  ) async {
+    repository = FakeHabitRepository([_habit(id: 1, title: 'Meditate')]);
+
+    await tester.pumpWidget(
+      _pumpAppWithRepository(
+        tester,
+        repository,
+        completionRepository: completionRepository,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byIcon(Icons.more_vert));
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Habit'), findsOneWidget);
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Evening meditation',
+    );
+    await tester.ensureVisible(find.text('Save Changes'));
+    await tester.tap(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Evening meditation'), findsOneWidget);
   });
 
   test('Light and dark themes build without errors', () {

@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/app_routes.dart';
-
 import '../../../../core/utils/date_formatter.dart';
 import '../../../habits/domain/models/habit.dart';
+import '../../../habits/domain/models/habit_completion.dart';
+import '../../../habits/domain/services/habit_tracking_summary.dart';
+import '../../../habits/presentation/providers/habit_completion_controller.dart';
+import '../../../habits/presentation/providers/habit_completion_providers.dart';
 import '../../../habits/presentation/providers/habit_controller.dart';
 import '../../../habits/presentation/providers/habit_providers.dart';
 import '../../../habits/presentation/widgets/habit_card.dart';
@@ -20,10 +23,23 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final now = _now ?? DateTime.now();
+    final DateTime now = _now ?? ref.watch(referenceDateProvider);
     final greeting = DateFormatter.greeting(now);
     final dateLabel = DateFormatter.longDate(now);
     final habitsAsync = ref.watch(habitsProvider);
+    final completionsAsync = ref.watch(habitCompletionsProvider);
+    final summary = ref.watch(habitTrackingSummaryProvider);
+    final completionState = ref.watch(habitCompletionControllerProvider);
+
+    ref.listen(habitCompletionControllerProvider, (previous, next) {
+      final message = next.errorMessage;
+      if (message != null && message != previous?.errorMessage) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+        ref.read(habitCompletionControllerProvider.notifier).clearError();
+      }
+    });
 
     return SafeArea(
       child: LayoutBuilder(
@@ -45,9 +61,21 @@ class DashboardScreen extends ConsumerWidget {
                   children: [
                     _DashboardHeader(greeting: greeting, dateLabel: dateLabel),
                     const SizedBox(height: 24),
-                    ProgressSummaryCard(
-                      completed: 0,
-                      total: habitsAsync.value?.length ?? 0,
+                    Column(
+                      children: [
+                        ProgressSummaryCard(
+                          completed: summary?.dailyCompleted ?? 0,
+                          total: summary?.dailyTotal ?? 0,
+                        ),
+                        const SizedBox(height: 12),
+                        ProgressSummaryCard(
+                          completed: summary?.weeklyCompleted ?? 0,
+                          total: summary?.weeklyTotal ?? 0,
+                          title: 'Weekly Progress',
+                          subtitle: 'One completion counts for the whole week.',
+                          unitLabel: 'weekly habits',
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 28),
                     Row(
@@ -60,7 +88,9 @@ class DashboardScreen extends ConsumerWidget {
                         ),
                         _HabitCountBadge(
                           count: habitsAsync.value?.length ?? 0,
-                          show: habitsAsync.hasValue,
+                          show:
+                              habitsAsync.hasValue &&
+                              !completionsAsync.hasError,
                         ),
                       ],
                     ),
@@ -70,17 +100,13 @@ class DashboardScreen extends ConsumerWidget {
                       style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 16),
-                    habitsAsync.when(
-                      data: (habits) => _buildHabits(context, ref, habits),
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 32),
-                          child: CircularProgressIndicator(),
-                        ),
-                      ),
-                      error: (error, stackTrace) => _ErrorState(
-                        onRetry: () => ref.invalidate(habitsProvider),
-                      ),
+                    _buildBody(
+                      context,
+                      ref,
+                      habitsAsync,
+                      completionsAsync,
+                      summary,
+                      completionState,
                     ),
                   ],
                 ),
@@ -92,7 +118,42 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildHabits(BuildContext context, WidgetRef ref, List<Habit> habits) {
+  Widget _buildBody(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<List<Habit>> habitsAsync,
+    AsyncValue<List<HabitCompletion>> completionsAsync,
+    HabitTrackingSummary? summary,
+    HabitCompletionControllerState completionState,
+  ) {
+    void retry() {
+      ref.invalidate(habitsProvider);
+      ref.invalidate(habitCompletionsProvider);
+    }
+
+    if (habitsAsync.hasError || completionsAsync.hasError) {
+      return _ErrorState(onRetry: retry);
+    }
+    return habitsAsync.when(
+      data: (habits) =>
+          _buildHabits(context, ref, habits, summary, completionState),
+      loading: () => const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 32),
+          child: CircularProgressIndicator(),
+        ),
+      ),
+      error: (error, stackTrace) => _ErrorState(onRetry: retry),
+    );
+  }
+
+  Widget _buildHabits(
+    BuildContext context,
+    WidgetRef ref,
+    List<Habit> habits,
+    HabitTrackingSummary? summary,
+    HabitCompletionControllerState completionState,
+  ) {
     if (habits.isEmpty) {
       return EmptyHabitsState(
         onAddHabit: () => context.pushNamed(AppRoutes.addHabitName),
@@ -106,6 +167,12 @@ class DashboardScreen extends ConsumerWidget {
             padding: const EdgeInsets.only(bottom: 12),
             child: HabitCard(
               habit: habit,
+              isCompleted:
+                  summary?.statusByHabitId[habit.id]?.isCompleted ?? false,
+              currentStreak:
+                  summary?.statusByHabitId[habit.id]?.streak.currentStreak ?? 0,
+              isSaving: completionState.isSavingHabit(habit.id),
+              onToggleCompletion: () => _toggleCompletion(context, ref, habit),
               onEdit: () => context.pushNamed(
                 AppRoutes.editHabitName,
                 pathParameters: {'id': habit.id.toString()},
@@ -114,6 +181,35 @@ class DashboardScreen extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+
+  Future<void> _toggleCompletion(
+    BuildContext context,
+    WidgetRef ref,
+    Habit habit,
+  ) async {
+    final now = ref.read(referenceDateProvider);
+    final success = await ref
+        .read(habitCompletionControllerProvider.notifier)
+        .toggleCompletion(habit.id, date: now);
+    if (!context.mounted || !success) return;
+
+    final isCompleted =
+        ref
+            .read(habitTrackingSummaryProvider)
+            ?.statusByHabitId[habit.id]
+            ?.isCompleted ??
+        false;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          isCompleted ? '${habit.title} completed.' : 'Completion undone.',
+        ),
+        duration: const Duration(milliseconds: 1600),
+      ),
     );
   }
 

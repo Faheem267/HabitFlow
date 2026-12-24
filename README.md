@@ -1,6 +1,6 @@
 ﻿# HabitFlow
 
-HabitFlow is an offline-first, Material 3 habit-tracking app built with Flutter. Day 2 adds persistent local habit management on top of the Day 1 foundation.
+HabitFlow is an offline-first, Material 3 habit-tracking app built with Flutter. Day 3 adds persistent daily/weekly completion tracking, progress, and streaks on top of local habit management.
 
 ## Current Implemented Features
 
@@ -18,9 +18,16 @@ HabitFlow is an offline-first, Material 3 habit-tracking app built with Flutter.
 - Loading, empty, populated, and error UI states.
 - Automated tests for repository, controller, and widget flows.
 
+### Daily & Weekly Tracking (Day 3)
+- Persistent completion history in the local `habit_completions` table with normalized local calendar dates, unique `(habit_id, completed_on)` constraint, index, and cascading deletes.
+- Non-destructive schema migration from version 1 to 2 that preserves existing habits.
+- Daily habits can be completed or undone today; weekly habits count once per ISO week, stay completed for the rest of that week, and reset the next week.
+- Clear `Today`/`This week` and `Completed`/`Pending` labels, accessible completion controls, and current streak badges on habit cards.
+- Separate Daily and Weekly dashboard progress summaries with `completed of total — X%` (zero-safe).
+- Deterministic current and longest streak calculation for consecutive calendar days (daily) and consecutive ISO weeks (weekly), with local date utilities, stream-based Riverpod providers, and repository/controller/streak/widget tests.
+
 ## Not Implemented Yet
 
-- Daily completion tracking and streaks
 - Calendar/history data and statistics charts
 - Notifications, authentication, or cloud sync
 - Advanced settings and habit scheduling by weekdays
@@ -46,7 +53,8 @@ lib/
 ├── core/
 │   ├── database/
 │   │   ├── app_database.dart
-│   │   └── app_database.g.dart
+│   │   ├── app_database.g.dart
+│   │   └── tables/
 │   ├── utils/
 │   └── widgets/
 ├── features/
@@ -58,7 +66,8 @@ lib/
 │       │   └── tables/
 │       ├── domain/
 │       │   ├── models/
-│       │   └── repositories/
+│       │   ├── repositories/
+│       │   └── services/
 │       └── presentation/
 │           ├── providers/
 │           ├── screens/
@@ -72,6 +81,12 @@ Drift-generated files are committed. After changing tables or queries, regenerat
 
 ```bash
 dart run build_runner build --delete-conflicting-outputs
+```
+
+If Dart build hooks reject the AOT builder in your environment, use the JIT fallback:
+
+```bash
+dart run build_runner build --delete-conflicting-outputs --force-jit
 ```
 
 ## Getting Started
@@ -94,6 +109,6 @@ flutter build apk --debug
 
 - [x] Day 1 — Project foundation, theme, routing, dashboard UI
 - [x] Day 2 — Local database and habit CRUD
-- [ ] Day 3 — Daily completion tracking
+- [x] Day 3 — Daily/weekly completion tracking and streaks
 - [ ] Day 4 — History and statistics
 - [ ] Day 5 — Polish and settings

@@ -29,20 +29,6 @@ class AppRouter {
                 name: AppRoutes.dashboardName,
                 pageBuilder: (context, state) =>
                     const NoTransitionPage(child: DashboardScreen()),
-                routes: [
-                  GoRoute(
-                    path: 'habits/add',
-                    name: AppRoutes.addHabitName,
-                    builder: (context, state) => const HabitFormScreen(),
-                  ),
-                  GoRoute(
-                    path: 'habits/:id/edit',
-                    name: AppRoutes.editHabitName,
-                    builder: (context, state) => HabitFormScreen(
-                      habitId: int.tryParse(state.pathParameters['id'] ?? ''),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
@@ -77,6 +63,20 @@ class AppRouter {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: AppRoutes.addHabit,
+        name: AppRoutes.addHabitName,
+        builder: (context, state) => const HabitFormScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: AppRoutes.editHabit,
+        name: AppRoutes.editHabitName,
+        builder: (context, state) => HabitFormScreen(
+          habitId: int.tryParse(state.pathParameters['id'] ?? ''),
+        ),
       ),
     ],
   );
