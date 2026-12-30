@@ -95,6 +95,28 @@ void main() {
     );
   });
 
+  test(
+    'watchCompletionsForDateRange is inclusive and ignores time of day',
+    () async {
+      final habitId = await habits.createHabit(_input());
+      await completions.completeHabit(habitId, DateTime(2026, 11, 30, 23, 59));
+      await completions.completeHabit(habitId, DateTime(2026, 12, 1, 0, 1));
+      await completions.completeHabit(habitId, DateTime(2026, 12, 31, 22, 30));
+      await completions.completeHabit(habitId, DateTime(2027, 1, 1, 0, 1));
+
+      final result = await completions
+          .watchCompletionsForDateRange(
+            DateTime(2026, 12, 1, 14),
+            DateTime(2026, 12, 31, 8),
+          )
+          .first;
+      expect(result.map((entry) => entry.completedOn), [
+        DateTime(2026, 12, 1),
+        DateTime(2026, 12, 31),
+      ]);
+    },
+  );
+
   test('deleting a habit cascades to its completions', () async {
     final habitId = await habits.createHabit(_input());
     await completions.completeHabit(habitId, DateTime(2026, 12, 23));

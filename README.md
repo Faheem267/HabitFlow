@@ -1,13 +1,13 @@
 ﻿# HabitFlow
 
-HabitFlow is an offline-first, Material 3 habit-tracking app built with Flutter. Day 3 adds persistent daily/weekly completion tracking, progress, and streaks on top of local habit management.
+HabitFlow is an offline-first, Material 3 habit-tracking app built with Flutter. Day 4 adds a calendar/history view, real completion statistics, and persistent app preferences on top of local habit management and tracking.
 
 ## Current Implemented Features
 
 ### Foundation
 - Flutter app foundation with Riverpod (`ProviderScope`) and GoRouter.
 - Material 3 light and dark themes with centralized colors and typography.
-- Bottom navigation with Home, History, Statistics, and Settings.
+- Bottom navigation with Home, History, Statistics, and Settings; top-level add/edit habit routes.
 - Dashboard with greeting, formatted date, progress summary, and habit list.
 
 ### Habit Management (Day 2)
@@ -26,11 +26,28 @@ HabitFlow is an offline-first, Material 3 habit-tracking app built with Flutter.
 - Separate Daily and Weekly dashboard progress summaries with `completed of total — X%` (zero-safe).
 - Deterministic current and longest streak calculation for consecutive calendar days (daily) and consecutive ISO weeks (weekly), with local date utilities, stream-based Riverpod providers, and repository/controller/streak/widget tests.
 
+### Calendar & History (Day 4)
+- Monthly calendar defaulting to the current month and today, with previous/next month navigation across year boundaries, selected-day and today highlights, and completion dot indicators sourced from saved records.
+- Selected-date details showing completed and incomplete habits with icon, title, frequency, and status; habits created after that date are never shown as incomplete, and future dates never show completions.
+- Inclusive, timezone-safe `watchCompletionsForDateRange` streams only the displayed month (plus the selected date's month when needed) rather than loading all completions repeatedly.
+
+### Statistics & Insights (Day 4)
+- Overview cards for Total habits, Total completions, Active habits, and Best current streak, derived only from saved data.
+- Completion overview bar chart (`fl_chart`) with date labels, clear empty state, and Last 7 days / Last 30 days / All time range selection (weekly ISO buckets for All time).
+- Separate Daily and Weekly completion breakdowns using the exact Day 3 period rules, plus per-habit current streak, longest streak, total completions, and zero-safe completion rate (new habits are labeled `New` rather than showing a misleading percentage).
+- Immutable domain statistics models and a deterministic calculator using an explicit `referenceDate`, ignoring future completions.
+
+### Settings (Day 4)
+- Theme mode (System default / Light / Dark) applied immediately via Riverpod.
+- Week start (Monday default / Sunday) affecting calendar presentation only; weekly streaks remain ISO-week based.
+- About section with app name, short description, and version read from `package_info_plus`.
+- Reset settings with confirmation, clearing only `shared_preferences` preferences and never habits or completions.
+
 ## Not Implemented Yet
 
-- Calendar/history data and statistics charts
 - Notifications, authentication, or cloud sync
-- Advanced settings and habit scheduling by weekdays
+- Advanced habit scheduling by weekdays
+- Data export/import and multi-device sync
 
 ## Technology Stack
 
@@ -39,6 +56,9 @@ HabitFlow is an offline-first, Material 3 habit-tracking app built with Flutter.
 - `flutter_riverpod` for state management
 - `go_router` for navigation
 - `drift` + `drift_flutter` for local SQLite persistence
+- `shared_preferences` for app preferences
+- `fl_chart` for statistics charts
+- `package_info_plus` for package version metadata
 
 ## Project Structure
 
@@ -60,18 +80,38 @@ lib/
 ├── features/
 │   ├── dashboard/
 │   │   └── presentation/
-│   └── habits/
-│       ├── data/
-│       │   ├── repositories/
-│       │   └── tables/
-│       ├── domain/
-│       │   ├── models/
-│       │   ├── repositories/
-│       │   └── services/
+│   ├── habits/
+│   │   ├── data/
+│   │   │   ├── repositories/
+│   │   │   └── tables/
+│   │   ├── domain/
+│   │   │   ├── models/
+│   │   │   ├── repositories/
+│   │   │   └── services/
+│   │   └── presentation/
+│   │       ├── providers/
+│   │       ├── screens/
+│   │       └── widgets/
+│   ├── history/
+│   │   ├── domain/services/
+│   │   └── presentation/
+│   │       ├── providers/
+│   │       ├── screens/
+│   │       └── widgets/
+│   ├── statistics/
+│   │   ├── domain/
+│   │   │   ├── models/
+│   │   │   └── services/
+│   │   └── presentation/
+│   │       ├── providers/
+│   │       ├── screens/
+│   │       └── widgets/
+│   └── settings/
+│       ├── data/repositories/
+│       ├── domain/models/
 │       └── presentation/
 │           ├── providers/
-│           ├── screens/
-│           └── widgets/
+│           └── screens/
 └── main.dart
 ```
 
@@ -110,5 +150,5 @@ flutter build apk --debug
 - [x] Day 1 — Project foundation, theme, routing, dashboard UI
 - [x] Day 2 — Local database and habit CRUD
 - [x] Day 3 — Daily/weekly completion tracking and streaks
-- [ ] Day 4 — History and statistics
-- [ ] Day 5 — Polish and settings
+- [x] Day 4 — Calendar/history, statistics, and settings
+- [ ] Day 5 — Polish and release readiness

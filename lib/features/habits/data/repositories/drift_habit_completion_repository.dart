@@ -46,6 +46,29 @@ class DriftHabitCompletionRepository implements HabitCompletionRepository {
   }
 
   @override
+  Stream<List<HabitCompletion>> watchCompletionsForDateRange(
+    DateTime start,
+    DateTime end,
+  ) {
+    final from = AppDateUtils.normalizeDate(start);
+    final to = AppDateUtils.normalizeDate(end);
+    final exclusiveEnd = DateTime(to.year, to.month, to.day + 1);
+    final query = _db.select(_db.habitCompletions)
+      ..where(
+        (t) =>
+            t.completedOn.isBiggerOrEqualValue(from) &
+            t.completedOn.isSmallerThanValue(exclusiveEnd),
+      )
+      ..orderBy([
+        (t) => OrderingTerm(expression: t.completedOn),
+        (t) => OrderingTerm(expression: t.id),
+      ]);
+    return query.watch().map(
+      (rows) => rows.map(_mapRow).toList(growable: false),
+    );
+  }
+
+  @override
   Future<void> completeHabit(int habitId, DateTime date) async {
     final completedOn = AppDateUtils.normalizeDate(date);
     await _db

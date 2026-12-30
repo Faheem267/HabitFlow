@@ -82,6 +82,19 @@ class FakeHabitCompletionRepository implements HabitCompletionRepository {
       );
 
   @override
+  Stream<List<HabitCompletion>> watchCompletionsForDateRange(
+    DateTime start,
+    DateTime end,
+  ) {
+    final from = AppDateUtils.normalizeDate(start);
+    final to = AppDateUtils.normalizeDate(end);
+    return _watch((completion) {
+      final date = AppDateUtils.normalizeDate(completion.completedOn);
+      return !date.isBefore(from) && !date.isAfter(to);
+    });
+  }
+
+  @override
   Future<void> completeHabit(int habitId, DateTime date) async {
     await _guard();
     final day = AppDateUtils.normalizeDate(date);

@@ -150,6 +150,19 @@ class FakeHabitCompletionRepository implements HabitCompletionRepository {
       );
 
   @override
+  Stream<List<HabitCompletion>> watchCompletionsForDateRange(
+    DateTime start,
+    DateTime end,
+  ) {
+    final from = AppDateUtils.normalizeDate(start);
+    final to = AppDateUtils.normalizeDate(end);
+    return _watch((completion) {
+      final date = AppDateUtils.normalizeDate(completion.completedOn);
+      return !date.isBefore(from) && !date.isAfter(to);
+    });
+  }
+
+  @override
   Future<void> completeHabit(int habitId, DateTime date) async {
     final day = AppDateUtils.normalizeDate(date);
     final exists = completions.any(
@@ -446,7 +459,7 @@ void main() {
     expect(find.text('Habit deleted.'), findsOneWidget);
   });
 
-  testWidgets('Bottom navigation switches to placeholder screens', (
+  testWidgets('Bottom navigation switches between functional screens', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -460,26 +473,20 @@ void main() {
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Your habit history will be available in a later milestone.'),
-      findsOneWidget,
-    );
+    expect(find.text('History'), findsWidgets);
+    expect(find.text('No completion history for this date.'), findsOneWidget);
 
     await tester.tap(find.text('Statistics'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Charts and insights will be available in a later milestone.'),
-      findsOneWidget,
-    );
+    expect(find.text('Statistics'), findsWidgets);
+    expect(find.text('Total habits'), findsOneWidget);
+    expect(find.text('Completion Overview'), findsOneWidget);
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(
-      find.text(
-        'Personalization options will be available in a later milestone.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Settings'), findsWidgets);
+    expect(find.text('Theme mode'), findsOneWidget);
+    expect(find.text('Week start'), findsOneWidget);
 
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();

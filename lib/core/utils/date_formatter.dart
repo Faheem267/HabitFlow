@@ -32,6 +32,15 @@ class DateFormatter {
     return '$weekday, $month ${date.day}, ${date.year}';
   }
 
+  static String monthYear(DateTime date) {
+    return '${_months[date.month - 1]} ${date.year}';
+  }
+
+  static String shortMonthDay(DateTime date) {
+    final month = _months[date.month - 1].substring(0, 3);
+    return '$month ${date.day}';
+  }
+
   static String greeting(DateTime date) {
     final hour = date.hour;
     if (hour < 12) return 'Good morning!';

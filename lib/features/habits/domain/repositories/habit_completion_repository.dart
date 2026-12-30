@@ -7,6 +7,13 @@ abstract interface class HabitCompletionRepository {
 
   Stream<List<HabitCompletion>> watchCompletionsForDate(DateTime date);
 
+  /// Streams completions in the inclusive local calendar date range
+  /// [start]..[end].
+  Stream<List<HabitCompletion>> watchCompletionsForDateRange(
+    DateTime start,
+    DateTime end,
+  );
+
   Future<void> completeHabit(int habitId, DateTime date);
 
   Future<void> undoCompletion(int habitId, DateTime date);
