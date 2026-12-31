@@ -118,6 +118,7 @@ class HabitCard extends StatelessWidget {
               enabled: !isSaving,
               label: completionLabel,
               child: IconButton(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 onPressed: isSaving ? null : onToggleCompletion,
                 tooltip: completionLabel,
                 visualDensity: VisualDensity.compact,
@@ -130,6 +131,8 @@ class HabitCard extends StatelessWidget {
               ),
             ),
             PopupMenuButton<_HabitAction>(
+              tooltip: 'More options for ${habit.title}',
+              icon: const Icon(Icons.more_vert),
               onSelected: (action) {
                 switch (action) {
                   case _HabitAction.edit:

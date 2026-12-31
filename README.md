@@ -139,16 +139,39 @@ flutter run
 ## Verification
 
 ```bash
-dart format lib test
+dart format .
 flutter analyze
 flutter test
 flutter build apk --debug
+flutter build apk --release
 ```
+
+Notes:
+- Debug and release APK builds completed in this environment. During release compilation, Kotlin incremental cache warnings/errors were emitted because the pub cache (`C:`) and project (`G:`) are on different drive roots; Gradle finished and produced the APK. No signing config was added.
+
+## Screenshots
+
+Captured from the running HabitFlow app on an Android device:
+
+### Dashboard
+![HabitFlow Dashboard with habits and progress](docs/screenshots/dashboard.png)
+
+### Add / Edit Habit
+![HabitFlow Add Habit form](docs/screenshots/habit_form.png)
+
+### History
+![HabitFlow History calendar with completion indicators](docs/screenshots/history.png)
+
+### Statistics
+![HabitFlow Statistics with chart and habit performance](docs/screenshots/statistics.png)
+
+### Settings
+![HabitFlow Settings with theme and week-start preferences](docs/screenshots/settings.png)
 
 ## Development Progress
 
-- [x] Day 1 — Project foundation, theme, routing, dashboard UI
-- [x] Day 2 — Local database and habit CRUD
-- [x] Day 3 — Daily/weekly completion tracking and streaks
-- [x] Day 4 — Calendar/history, statistics, and settings
-- [ ] Day 5 — Polish and release readiness
+- [x] Day 1 - Project foundation, theme, routing, dashboard UI
+- [x] Day 2 - Local database and habit CRUD
+- [x] Day 3 - Daily/weekly completion tracking and streaks
+- [x] Day 4 - Calendar/history, statistics, and settings
+- [x] Day 5 - Polish, accessibility, testing, and release verification

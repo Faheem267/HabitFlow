@@ -158,7 +158,7 @@ class SettingsScreen extends ConsumerWidget {
                           leading: const Icon(Icons.numbers_rounded),
                           title: const Text('Version'),
                           trailing: Text(
-                            versionAsync.value ?? 'Loading…',
+                            versionAsync.value ?? 'Loading...',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                             ),

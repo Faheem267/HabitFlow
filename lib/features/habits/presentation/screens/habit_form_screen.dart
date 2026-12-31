@@ -299,6 +299,7 @@ class _ColorOption extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
+      label: '$label color${selected ? ', selected' : ''}',
       child: InkWell(
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(999),
@@ -349,6 +350,7 @@ class _IconOption extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
+      label: '$label icon${selected ? ', selected' : ''}',
       child: InkWell(
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(14),
